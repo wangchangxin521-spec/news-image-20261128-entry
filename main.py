@@ -1,22 +1,23 @@
 #!/usr/bin/env python3
-"""Entry program for make.fun competition news-image-20261128.
+"""Publish the finished front page for the make.fun harness.
 
-Copies the pre-built front-page image (entry.png, next to this file)
-to $MAKEFUN_OUTPUT_DIR/entry.png (falling back to ./output/entry.png
-when the variable is unset), then verifies that the copy is
-byte-identical to the source by comparing SHA-256 digests.
+Copies the entry.png that sits next to this script into the output
+directory (MAKEFUN_OUTPUT_DIR, or ./output when unset) and verifies
+the copy is byte-identical by comparing SHA-256 digests.
 
-Standard library only; no network access.
+Standard library only. Deterministic: the output is an exact copy of
+the input file, so repeated runs always produce identical bytes.
 """
 
 import hashlib
 import os
 import shutil
 import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SOURCE = os.path.join(HERE, "entry.png")
-OUTPUT_NAME = "entry.png"
+HERE = Path(__file__).resolve().parent
+SOURCE = HERE / "entry.png"
+FALLBACK_DIR = HERE / "output"
 
 
 def sha256_of(path):
@@ -28,28 +29,28 @@ def sha256_of(path):
 
 
 def main():
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if not out_dir:
-        out_dir = os.path.join(os.getcwd(), "output")
-    if not os.path.isfile(SOURCE):
-        print("error: %s not found" % SOURCE, file=sys.stderr)
+    if not SOURCE.is_file():
+        print(f"error: source image not found: {SOURCE}", file=sys.stderr)
         return 1
 
-    os.makedirs(out_dir, exist_ok=True)
-    destination = os.path.join(out_dir, OUTPUT_NAME)
-    shutil.copyfile(SOURCE, destination)
+    target_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or str(FALLBACK_DIR)
+    target = Path(target_dir) / "entry.png"
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    shutil.copyfile(SOURCE, target)
 
     source_hash = sha256_of(SOURCE)
-    dest_hash = sha256_of(destination)
-    if source_hash != dest_hash:
-        print("error: sha256 mismatch after copy", file=sys.stderr)
-        print("  source:      %s" % source_hash, file=sys.stderr)
-        print("  destination: %s" % dest_hash, file=sys.stderr)
-        return 1
-
-    print("wrote %s (sha256 %s)" % (destination, dest_hash))
-    return 0
+    target_hash = sha256_of(target)
+    print(f"source: {SOURCE}")
+    print(f"output: {target}")
+    print(f"source sha256: {source_hash}")
+    print(f"output sha256: {target_hash}")
+    if source_hash == target_hash:
+        print("OK: output is byte-identical to source")
+        return 0
+    print("FAIL: output differs from source", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
